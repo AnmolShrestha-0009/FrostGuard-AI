@@ -67,7 +67,8 @@ let S,cur=4,view="res",dr={},filt="all",tmr=0,CH={},rcat="average";
 /* ---- Optional Groq assistant. NEVER put a secret key in this file: GitHub Pages is public. ----
    Option A (recommended): deploy worker/worker.js and put its URL in CFG.proxy.
    Option B: each visitor pastes their own key in the chat panel (kept in this tab only). */
-const CFG={proxy:"https://workers.dev",model:"llama-3.3-70b-versatile"}
+const CFG={proxy:"https://frostguard-assistant.shresthaanmol2065.workers.dev",model:"llama-3.3-70b-versatile"},mem={key:"",proxy:CFG.proxy};
+
 
 try{mem.key=sessionStorage.getItem("fg_key")||"";mem.proxy=sessionStorage.getItem("fg_proxy")||CFG.proxy}catch(e){}
 const SYS="You are FrostGuard, a calm winter-safety assistant. Reply in 2-4 short plain sentences using ONLY the facts provided. Never invent phone numbers, shelters, medical advice or official instructions. If facts are missing, say so and refer to local emergency authorities. Never say help has been dispatched or is on the way.";
