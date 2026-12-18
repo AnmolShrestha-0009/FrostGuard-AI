@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2
+numpy>=1.26
+scipy>=1.11
+langgraph>=0.2
+groq>=0.9
