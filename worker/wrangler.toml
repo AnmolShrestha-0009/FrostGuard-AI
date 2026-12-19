@@ -1,0 +1,10 @@
+name = "frostguard-assistant"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[observability]
+enabled = true
+
+[vars]
+ALLOWED_ORIGIN = "https://github.io"
+GROQ_MODEL = "llama-3.3-70b-versatile"
