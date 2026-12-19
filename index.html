@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>FrostGuard</title>
 <meta name="description" content="FrostGuard: predict winter-outage cold risk, guide residents, coordinate authorities. Simulated demo."><meta name="claude:search" content="FrostGuard is an interactive winter power-outage safety app. Residents see how long their home may stay warm, with a range and a what-if time slider; authorities see a ranked household list, a risk map, incidents and an activity feed. A simulator dock runs a fake outage. All data is simulated in the browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100' stroke='%23d23a1c' stroke-width='8' stroke-linecap='round' fill='none'%3E%3Cline y1='-44' y2='44'/%3E%3Cline y1='-44' y2='44' transform='rotate(60)'/%3E%3Cline y1='-44' y2='44' transform='rotate(120)'/%3E%3C/svg%3E"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,600&family=IBM+Plex+Mono:wght@400;600&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,600&family=IBM+Plex+Mono:wght@400;600&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f2eee4;--pp:#faf7ef;--ink:#1c1b18;--mut:#6b655a;--rl:#1c1b1830;--red:#d23a1c;--amb:#b87300;--teal:#17707f;--moss:#3f7a52;--gry:#8a857a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15161a;--pp:#1e1f24;--ink:#ece7da;--mut:#a39d8f;--rl:#ece7da2e;--red:#ff6a4d;--amb:#f0a830;--teal:#4cc0d3;--moss:#7bc48f;--gry:#9a958a}}
@@ -70,9 +70,54 @@ let S,cur=4,view="res",dr={},filt="all",tmr=0,CH={},rcat="average";
 const CFG={proxy:"https://frostguard-assistant.shresthaanmol2065.workers.dev/",model:"llama-3.3-70b-versatile"},mem={key:"",proxy:CFG.proxy};
 try{mem.key=sessionStorage.getItem("fg_key")||"";mem.proxy=sessionStorage.getItem("fg_proxy")||CFG.proxy}catch(e){}
 const SYS="You are FrostGuard, a calm winter-safety assistant. Reply in 2-4 short plain sentences using ONLY the facts provided. Never invent phone numbers, shelters, medical advice or official instructions. If facts are missing, say so and refer to local emergency authorities. Never say help has been dispatched or is on the way.";
-async function llm(q,facts){let r;if(mem.proxy)r=await fetch(mem.proxy,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,facts})});
- else r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+mem.key},body:JSON.stringify({model:CFG.model,max_tokens:250,temperature:.2,messages:[{role:"system",content:SYS},{role:"user",content:`Question: ${q}\nFacts: ${facts}`}]})});
- if(!r.ok){let m="";try{m=(await r.text()).slice(0,160)}catch(e){}throw new Error("HTTP "+r.status+(m?": "+m:""))}const j=await r.json();return(j.answer||(j.choices&&j.choices[0].message.content)||"").trim()}
+async function llm(q,facts){
+  let r;
+
+  if(mem.proxy){
+    // Cloudflare Worker: send OpenAI-compatible messages.
+    r=await fetch(mem.proxy,{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        messages:[
+          {role:"system",content:SYS},
+          {role:"user",content:`Question: ${q}\nFacts: ${facts}`}
+        ]
+      })
+    });
+  }else{
+    // Direct Groq mode (only use a visitor's own key; never publish yours).
+    r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+      method:"POST",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+mem.key},
+      body:JSON.stringify({
+        model:CFG.model,
+        max_tokens:250,
+        temperature:.2,
+        messages:[
+          {role:"system",content:SYS},
+          {role:"user",content:`Question: ${q}\nFacts: ${facts}`}
+        ]
+      })
+    });
+  }
+
+  if(!r.ok){
+    let m="";
+    try{m=(await r.text()).slice(0,300)}catch(e){}
+    throw new Error("HTTP "+r.status+(m?": "+m:""));
+  }
+
+  let j;
+  try{j=await r.json()}catch(e){throw new Error("Worker returned invalid JSON.")}
+  console.log("FrostGuard AI response:",j);
+
+  const answer=j.answer||j.choices?.[0]?.message?.content||"";
+  if(typeof answer!=="string"||!answer.trim()){
+    throw new Error("AI returned an empty answer.");
+  }
+  return answer.trim();
+}
 const guard=t=>!/dispatch|on (its|the) way|help is coming/i.test(t)&&!/\d[\d\s().-]{5,}\d/.test(t);
 async function tst(){const p=$("px").value.trim(),k=$("gk").value.trim();if(p)mem.proxy=p;if(k)mem.key=k;const o=$("aist");if(!mem.proxy&&!mem.key){o.textContent="Add a proxy URL or a key first.";return}o.textContent="Testing…";try{const t=await llm("Say OK in three words.","Test message");o.textContent="Connected. Reply: "+t.slice(0,80)}catch(e){o.textContent="Failed: "+e.message}}
 function svk(){const p=$("px").value.trim(),k=$("gk").value.trim();if(p)mem.proxy=p.trim();if(k)mem.key=k;try{sessionStorage.setItem("fg_proxy",mem.proxy);sessionStorage.setItem("fg_key",mem.key)}catch(e){}toast("AI settings saved for this tab");openChat()}
